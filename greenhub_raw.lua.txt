@@ -1,0 +1,345 @@
+local P,RS,UIS,L=game:GetService("Players"),game:GetService("RunService"),game:GetService("UserInputService"),game:GetService("Lighting")
+local plr,cam=P.LocalPlayer,workspace.CurrentCamera
+local C1,C2,C3=Color3.fromRGB(12,35,18),Color3.fromRGB(25,75,38),Color3.fromRGB(40,175,80)
+local OFF,W=Color3.fromRGB(35,90,50),Color3.new(1,1,1)
+
+-- Remove any old copy (checks every place the GUI might live)
+for _,loc in ipairs({
+ function() return gethui and gethui() end,
+ function() return game:GetService("CoreGui") end,
+ function() return plr:WaitForChild("PlayerGui") end,
+}) do
+ pcall(function()
+  local root=loc()
+  local old=root and root:FindFirstChild("GreenHub")
+  if old then old:Destroy() end
+ end)
+end
+
+local gui=Instance.new("ScreenGui")
+gui.Name="GreenHub" gui.ResetOnSpawn=false gui.DisplayOrder=999
+-- Prefer a protected container, fall back to PlayerGui
+local okParent=pcall(function()
+ gui.Parent=(gethui and gethui()) or game:GetService("CoreGui")
+end)
+if not okParent or not gui.Parent then
+ gui.Parent=plr:WaitForChild("PlayerGui")
+end
+
+local function new(c,p,par)
+ local o=Instance.new(c)
+ for k,v in pairs(p) do o[k]=v end
+ o.Parent=par
+ return o
+end
+
+-- Window
+local main=new("Frame",{Size=UDim2.new(0,300,0,280),Position=UDim2.new(0.5,-150,0.3,0),BackgroundColor3=C1,BorderSizePixel=0,Active=true},gui)
+new("UICorner",{},main)
+new("UIStroke",{Color=C3,Thickness=2},main)
+local top=new("Frame",{Size=UDim2.new(1,0,0,30),BackgroundColor3=C3,BorderSizePixel=0},main)
+new("UICorner",{},top)
+new("TextLabel",{Size=UDim2.new(1,-70,1,0),Position=UDim2.new(0,10,0,0),BackgroundTransparency=1,Text="Green Hub (drag)",TextColor3=W,Font=Enum.Font.GothamBold,TextSize=15,TextXAlignment=Enum.TextXAlignment.Left},top)
+local minB=new("TextButton",{Size=UDim2.new(0,26,0,22),Position=UDim2.new(1,-62,0,4),BackgroundColor3=C2,Text="-",TextColor3=W,Font=Enum.Font.GothamBold,TextSize=16},top)
+local clsB=new("TextButton",{Size=UDim2.new(0,26,0,22),Position=UDim2.new(1,-32,0,4),BackgroundColor3=Color3.fromRGB(170,50,50),Text="X",TextColor3=W,Font=Enum.Font.GothamBold,TextSize=14},top)
+new("UICorner",{},minB) new("UICorner",{},clsB)
+local body=new("Frame",{Size=UDim2.new(1,0,1,-30),Position=UDim2.new(0,0,0,30),BackgroundTransparency=1},main)
+
+local mini=false
+minB.MouseButton1Click:Connect(function()
+ mini=not mini
+ body.Visible=not mini
+ main.Size=mini and UDim2.new(0,300,0,30) or UDim2.new(0,300,0,280)
+end)
+
+-- Dragging
+local drag,ds,sp
+top.InputBegan:Connect(function(i)
+ if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
+  drag,ds,sp=true,i.Position,main.Position
+  i.Changed:Connect(function() if i.UserInputState==Enum.UserInputState.End then drag=false end end)
+ end
+end)
+UIS.InputChanged:Connect(function(i)
+ if drag and (i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch) then
+  local d=i.Position-ds
+  main.Position=UDim2.new(sp.X.Scale,sp.X.Offset+d.X,sp.Y.Scale,sp.Y.Offset+d.Y)
+ end
+end)
+
+-- Tabs
+local tabbar=new("Frame",{Size=UDim2.new(1,-10,0,28),Position=UDim2.new(0,5,0,5),BackgroundTransparency=1},body)
+new("UIListLayout",{FillDirection=Enum.FillDirection.Horizontal,Padding=UDim.new(0,4)},tabbar)
+local pages,tabs={},{}
+local function select(n)
+ for k,p in pairs(pages) do p.Visible=(k==n) tabs[k].BackgroundColor3=(k==n) and C3 or C2 end
+end
+local function tab(n)
+ local b=new("TextButton",{Size=UDim2.new(0.25,-3,1,0),BackgroundColor3=C2,Text=n,TextColor3=W,Font=Enum.Font.GothamBold,TextSize=12},tabbar)
+ new("UICorner",{},b)
+ local pg=new("ScrollingFrame",{Size=UDim2.new(1,-10,1,-45),Position=UDim2.new(0,5,0,40),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=4,CanvasSize=UDim2.new(0,0,0,0),AutomaticCanvasSize=Enum.AutomaticSize.Y,Visible=false},body)
+ new("UIListLayout",{Padding=UDim.new(0,5)},pg)
+ pages[n],tabs[n]=pg,b
+ b.MouseButton1Click:Connect(function() select(n) end)
+ return pg
+end
+
+-- Widgets
+local function cat(pg,t)
+ new("TextLabel",{Size=UDim2.new(1,-6,0,20),BackgroundTransparency=1,Text="- "..t.." -",TextColor3=C3,Font=Enum.Font.GothamBold,TextSize=13},pg)
+end
+local function btn(pg,t)
+ local b=new("TextButton",{Size=UDim2.new(1,-6,0,32),BackgroundColor3=OFF,Text=t,TextColor3=W,Font=Enum.Font.GothamBold,TextSize=14},pg)
+ new("UICorner",{},b)
+ return b
+end
+local function button(pg,t,cb) btn(pg,t).MouseButton1Click:Connect(cb) end
+local function hold(pg,t,cb)
+ local b=btn(pg,t)
+ b.MouseButton1Down:Connect(function() cb(true) end)
+ b.MouseButton1Up:Connect(function() cb(false) end)
+ b.MouseLeave:Connect(function() cb(false) end)
+end
+local function toggle(pg,t,cb)
+ local on=false
+ local b=btn(pg,t..": OFF")
+ local function set(v)
+  on=v
+  b.Text=t..(on and ": ON" or ": OFF")
+  b.BackgroundColor3=on and C3 or OFF
+  cb(on)
+ end
+ b.MouseButton1Click:Connect(function() set(not on) end)
+ return set
+end
+local function input(pg,t,def,cb)
+ local last=def
+ local f=new("Frame",{Size=UDim2.new(1,-6,0,32),BackgroundColor3=OFF,BorderSizePixel=0},pg)
+ new("UICorner",{},f)
+ new("TextLabel",{Size=UDim2.new(0.6,0,1,0),Position=UDim2.new(0,8,0,0),BackgroundTransparency=1,Text=t,TextColor3=W,Font=Enum.Font.Gotham,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left},f)
+ local tb=new("TextBox",{Size=UDim2.new(0.4,-8,1,-8),Position=UDim2.new(0.6,0,0,4),BackgroundColor3=C1,Text=tostring(def),TextColor3=W,Font=Enum.Font.Gotham,TextSize=14,ClearTextOnFocus=false},f)
+ new("UICorner",{},tb)
+ tb.FocusLost:Connect(function()
+  local n=tonumber(tb.Text)
+  if n then last=n cb(n) end
+  tb.Text=tostring(last)
+ end)
+end
+
+-- State
+local fspeed,up,dn=60,false,false
+local ws,jp,noclip,inf,afk,esp
+local tracers,skel=false,false
+local bv,bg,conn
+local function hum() return plr.Character and plr.Character:FindFirstChildOfClass("Humanoid") end
+local function root() return plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") end
+
+local function stopFly()
+ if conn then conn:Disconnect() conn=nil end
+ if bv then bv:Destroy() bv=nil end
+ if bg then bg:Destroy() bg=nil end
+ local h=hum() if h then h.PlatformStand=false end
+end
+local function startFly()
+ stopFly()
+ local r,h=root(),hum()
+ if not r or not h then return end
+ h.PlatformStand=true
+ bv=new("BodyVelocity",{MaxForce=Vector3.new(1e9,1e9,1e9),Velocity=Vector3.new()},r)
+ bg=new("BodyGyro",{MaxTorque=Vector3.new(1e9,1e9,1e9),P=9e4,CFrame=r.CFrame},r)
+ conn=RS.RenderStepped:Connect(function()
+  local md,look=h.MoveDirection,cam.CFrame.LookVector
+  local fl=Vector3.new(look.X,0,look.Z)
+  local d=md
+  if fl.Magnitude>0.01 then
+   fl=fl.Unit
+   local f=md:Dot(fl)
+   d=look*f+(md-fl*f)
+  end
+  if up then d=d+Vector3.new(0,1,0) end
+  if dn then d=d-Vector3.new(0,1,0) end
+  bv.Velocity=d.Magnitude>0 and d.Unit*fspeed or Vector3.new()
+  bg.CFrame=cam.CFrame
+ end)
+end
+
+-- Tracers + Skeleton (needs Drawing support)
+local hasDraw=(Drawing~=nil)
+local draw,dconn={},nil
+local R15={{"Head","UpperTorso"},{"UpperTorso","LowerTorso"},
+{"UpperTorso","LeftUpperArm"},{"LeftUpperArm","LeftLowerArm"},{"LeftLowerArm","LeftHand"},
+{"UpperTorso","RightUpperArm"},{"RightUpperArm","RightLowerArm"},{"RightLowerArm","RightHand"},
+{"LowerTorso","LeftUpperLeg"},{"LeftUpperLeg","LeftLowerLeg"},{"LeftLowerLeg","LeftFoot"},
+{"LowerTorso","RightUpperLeg"},{"RightUpperLeg","RightLowerLeg"},{"RightLowerLeg","RightFoot"}}
+local R6={{"Head","Torso"},{"Torso","Left Arm"},{"Torso","Right Arm"},{"Torso","Left Leg"},{"Torso","Right Leg"}}
+
+local function dline()
+ local l=Drawing.new("Line")
+ l.Color=C3 l.Thickness=1.5 l.Visible=false
+ return l
+end
+local function killDraw()
+ if dconn then dconn:Disconnect() dconn=nil end
+ for _,d in pairs(draw) do
+  pcall(function()
+   d.tr:Remove()
+   for _,l in ipairs(d.sk) do l:Remove() end
+  end)
+ end
+ draw={}
+end
+local function ensureDraw()
+ if not hasDraw then warn("Drawing not supported in this executor") return end
+ if dconn then return end
+ dconn=RS.RenderStepped:Connect(function()
+  local vs=cam.ViewportSize
+  for _,p in ipairs(P:GetPlayers()) do
+   if p~=plr then
+    local d=draw[p]
+    if not d then d={tr=dline(),sk={}} draw[p]=d end
+    local c=p.Character
+    local r=c and c:FindFirstChild("HumanoidRootPart")
+    local h=c and c:FindFirstChildOfClass("Humanoid")
+    if r and h and h.Health>0 then
+     local pos,on=cam:WorldToViewportPoint(r.Position)
+     d.tr.Visible=tracers and on
+     if tracers and on then
+      d.tr.From=Vector2.new(vs.X/2,vs.Y)
+      d.tr.To=Vector2.new(pos.X,pos.Y)
+     end
+     local set=h.RigType==Enum.HumanoidRigType.R15 and R15 or R6
+     for i,pr in ipairs(set) do
+      local l=d.sk[i]
+      if not l then l=dline() d.sk[i]=l end
+      local a,b=c:FindFirstChild(pr[1]),c:FindFirstChild(pr[2])
+      if skel and a and b then
+       local pa,oa=cam:WorldToViewportPoint(a.Position)
+       local pb,ob=cam:WorldToViewportPoint(b.Position)
+       l.Visible=oa and ob
+       l.From=Vector2.new(pa.X,pa.Y)
+       l.To=Vector2.new(pb.X,pb.Y)
+      else
+       l.Visible=false
+      end
+     end
+     for i=#set+1,#d.sk do d.sk[i].Visible=false end
+    else
+     d.tr.Visible=false
+     for _,l in ipairs(d.sk) do l.Visible=false end
+    end
+   end
+  end
+ end)
+end
+P.PlayerRemoving:Connect(function(p)
+ local d=draw[p]
+ if d then
+  pcall(function()
+   d.tr:Remove()
+   for _,l in ipairs(d.sk) do l:Remove() end
+  end)
+  draw[p]=nil
+ end
+end)
+
+-- Tab: Movement
+local mv=tab("Movement")
+cat(mv,"Flight")
+local setFly=toggle(mv,"Fly",function(on) if on then startFly() else stopFly() end end)
+input(mv,"Fly speed",60,function(n) fspeed=math.clamp(n,1,500) end)
+hold(mv,"Hold: Up",function(v) up=v end)
+hold(mv,"Hold: Down",function(v) dn=v end)
+cat(mv,"Speed & Jump")
+input(mv,"Walk speed",16,function(n) ws=math.clamp(n,1,500) end)
+input(mv,"Jump power",50,function(n) jp=math.clamp(n,1,500) end)
+toggle(mv,"Infinite jump",function(v) inf=v end)
+cat(mv,"Collision")
+toggle(mv,"Noclip",function(v) noclip=v end)
+
+-- Tab: Player
+local pl=tab("Player")
+cat(pl,"Utility")
+toggle(pl,"Anti-AFK",function(v) afk=v end)
+button(pl,"Reset character",function() local h=hum() if h then h.Health=0 end end)
+
+-- Tab: Visual
+local vs=tab("Visual")
+cat(vs,"Lighting")
+local orig={L.Brightness,L.ClockTime,L.FogEnd,L.Ambient}
+toggle(vs,"Fullbright",function(on)
+ if on then L.Brightness=2 L.ClockTime=14 L.FogEnd=1e6 L.Ambient=W
+ else L.Brightness,L.ClockTime,L.FogEnd,L.Ambient=orig[1],orig[2],orig[3],orig[4] end
+end)
+cat(vs,"Camera")
+input(vs,"Field of view",70,function(n) cam.FieldOfView=math.clamp(n,10,120) end)
+cat(vs,"ESP")
+toggle(vs,"Player highlight",function(v) esp=v end)
+toggle(vs,"Tracers",function(v) tracers=v if v then ensureDraw() end end)
+toggle(vs,"Skeleton",function(v) skel=v if v then ensureDraw() end end)
+
+-- Tab: Misc
+local ms=tab("Misc")
+cat(ms,"Server")
+button(ms,"Rejoin server",function() game:GetService("TeleportService"):Teleport(game.PlaceId,plr) end)
+cat(ms,"Menu")
+local function clean()
+ stopFly() esp=false tracers=false skel=false
+ killDraw()
+ for _,p in ipairs(P:GetPlayers()) do
+  local h=p.Character and p.Character:FindFirstChild("GHESP")
+  if h then h:Destroy() end
+ end
+end
+button(ms,"Destroy menu",function() clean() gui:Destroy() end)
+clsB.MouseButton1Click:Connect(function() clean() gui:Destroy() end)
+
+-- Loops
+RS.Stepped:Connect(function()
+ local c=plr.Character
+ if not c then return end
+ local h=c:FindFirstChildOfClass("Humanoid")
+ if h then
+  if ws then h.WalkSpeed=ws end
+  if jp then h.UseJumpPower=true h.JumpPower=jp end
+ end
+ if noclip then
+  for _,p in ipairs(c:GetDescendants()) do
+   if p:IsA("BasePart") then p.CanCollide=false end
+  end
+ end
+end)
+UIS.JumpRequest:Connect(function()
+ if inf then local h=hum() if h then h:ChangeState(Enum.HumanoidStateType.Jumping) end end
+end)
+plr.Idled:Connect(function()
+ if afk then
+  local v=game:GetService("VirtualUser")
+  v:CaptureController() v:ClickButton2(Vector2.new())
+ end
+end)
+task.spawn(function()
+ while gui.Parent do
+  for _,p in ipairs(P:GetPlayers()) do
+   if p~=plr and p.Character then
+    local h=p.Character:FindFirstChild("GHESP")
+    if esp and not h then
+     new("Highlight",{Name="GHESP",FillColor=C3,OutlineColor=W,FillTransparency=0.5},p.Character)
+    elseif not esp and h then h:Destroy() end
+   end
+  end
+  task.wait(1)
+ end
+end)
+UIS.InputBegan:Connect(function(i,gp)
+ if gp then return end
+ if i.KeyCode==Enum.KeyCode.Space then up=true
+ elseif i.KeyCode==Enum.KeyCode.LeftShift then dn=true end
+end)
+UIS.InputEnded:Connect(function(i)
+ if i.KeyCode==Enum.KeyCode.Space then up=false
+ elseif i.KeyCode==Enum.KeyCode.LeftShift then dn=false end
+end)
+plr.CharacterAdded:Connect(function() setFly(false) end)
+
+select("Movement")
+print("Green Hub loaded")
